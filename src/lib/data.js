@@ -36,10 +36,10 @@ export const socials = [
 ];
 
 export const crypto = [
-  { label: 'GRAM', address: 'UQDcw39JKVk4jufK_ASTLUhHT7Pi-13UVd8YLNG7GInYv9vB' },
-  { label: 'USDT (TRC20)', address: 'TYKB6JzwikHWhQteNhHjUtzirYC9pft5WW' },
-  { label: 'ETH', address: '0x415cA0538BFfE359eb9c8D4aEe50E88eA48a5712' },
-  { label: 'BTC', address: 'bc1qdp6swj406eg9jlx6j9hsj6g3er7cm2tr8efhgj' }
+  { label: 'GRAM', address: 'UQDqE26tfZV4qes9G7pCRZ8xSHJDw_fxqxj3yd9rTA4HEnCj' },
+  { label: 'USDT (TRC20)', address: 'TJGGZSd8pzwGaCNFt2UdDyKXN7EyYLMz6x' },
+  { label: 'ETH', address: '0x91FB5B028ac58f47903d9398A513934a2289565B' },
+  { label: 'BTC', address: 'bc1qmljmyh720tkgy23ensuuydkfgquwpqw2vaw48m' }
 ];
 
 export const fastfetch = {
