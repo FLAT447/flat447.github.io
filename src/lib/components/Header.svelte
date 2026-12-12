@@ -5,8 +5,7 @@
 
   const links = [
     { href: '#projects', key: 'projects' },
-    { href: '#music', key: 'music' },
-    { href: '#socials', key: 'socials' },
+    { href: '#now-playing', key: 'now_playing' },
     { href: '#support', key: 'support' }
   ];
 </script>

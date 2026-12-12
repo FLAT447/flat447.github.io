@@ -24,6 +24,12 @@ const translations = {
     soc_tg_pm: 'Telegram ЛС',
     soc_vk_pm: 'VK ЛС',
     soc_openvk: 'OpenVK ЛС',
+    now_playing: 'Сейчас слушаю',
+    last_played: 'Последний трек',
+    not_playing: 'Сейчас не играет',
+    now_playing_loading: 'Загружаю...',
+    now_playing_error: 'Не удалось загрузить статус',
+    nothing_playing: 'Пока ничего не слушал',
   },
   en: {
     projects: 'Projects',
@@ -48,7 +54,13 @@ const translations = {
     soc_tiktok: 'TikTok',
     soc_tg_pm: 'Telegram DM',
     soc_vk_pm: 'VK DM',
-    soc_openvk: 'OpenVK DM', 
+    soc_openvk: 'OpenVK DM',
+    now_playing: 'Now playing',
+    last_played: 'Last played',
+    not_playing: 'Not playing now',
+    now_playing_loading: 'Loading...',
+    now_playing_error: 'Could not load status',
+    nothing_playing: 'Nothing played yet',
   }
 };
 

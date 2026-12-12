@@ -1,0 +1,303 @@
+<script>
+  // @ts-nocheck
+  import { onMount } from 'svelte';
+  import { t, getLocale } from '$lib/i18n.svelte.js';
+
+  const LB_USER = 'FLAT447';
+  let status = $state('loading'); // loading | playing | last | none | error
+  let track = $state(
+    /** @type {{artist: string, name: string, release?: string, art?: string | null, artAlts?: string[], listenedAt?: number | null} | null} */ (
+      null
+    )
+  );
+  let artBroken = $state(false);
+  let tint = $state(/** @type {{r:number,g:number,b:number} | null} */ (null));
+  /** @type {Map<string, string | null>} */
+  const itunesCache = new Map();
+
+  async function extractTint(url) {
+    try {
+      const res = await fetch(url, { mode: 'cors' });
+      if (!res.ok) return null;
+      const blob = await res.blob();
+      const bmp = await createImageBitmap(blob);
+      const size = 20;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return null;
+      ctx.drawImage(bmp, 0, 0, size, size);
+      const { data } = ctx.getImageData(0, 0, size, size);
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      let n = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        const a = data[i + 3];
+        if (a < 200) continue;
+        const rr = data[i];
+        const gg = data[i + 1];
+        const bb = data[i + 2];
+        const max = Math.max(rr, gg, bb);
+        const min = Math.min(rr, gg, bb);
+        const lum = (rr + gg + bb) / 3;
+        if (lum < 12 || lum > 243) continue;
+        const w = 1 + (max - min) / 64;
+        r += rr * w;
+        g += gg * w;
+        b += bb * w;
+        n += w;
+      }
+      if (!n) return null;
+      return { r: Math.round(r / n), g: Math.round(g / n), b: Math.round(b / n) };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  $effect(() => {
+    const url = track?.art;
+    tint = null;
+    if (!url) return;
+    let cancelled = false;
+    extractTint(url).then((c) => {
+      if (!cancelled && track?.art === url) tint = c;
+    });
+    return () => {
+      cancelled = true;
+    };
+  });
+
+  function norm(s) {
+    return String(s || '')
+      .toLowerCase()
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function upscaleArt(url) {
+    if (!url) return null;
+    return url.replace(/\/\d+x\d+bb\.(jpg|png|webp)$/i, '/600x600bb.jpg');
+  }
+
+  async function itunesCover(artist, title) {
+    const cleanTitle = norm(title);
+    const cleanArtist = norm(artist);
+    if (!cleanTitle || !cleanArtist) return null;
+
+    const key = `${cleanArtist}|||${cleanTitle}`;
+    if (itunesCache.has(key)) return itunesCache.get(key) || null;
+
+    try {
+      const params = new URLSearchParams({
+        term: `${artist} ${title}`,
+        entity: 'song',
+        limit: '10',
+        country: 'ru'
+      });
+      const res = await fetch(`https://itunes.apple.com/search?${params}`);
+      if (!res.ok) return null;
+      const data = await res.json();
+      const results = Array.isArray(data?.results) ? data.results : [];
+
+      const exact = results.find((r) => {
+        const rTitle = norm(r?.trackName);
+        const rArtist = norm(r?.artistName);
+        return rTitle === cleanTitle && (rArtist.includes(cleanArtist) || cleanArtist.includes(rArtist));
+      });
+
+      const art = exact ? upscaleArt(exact.artworkUrl100) : null;
+      itunesCache.set(key, art);
+      return art;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function coverCandidates(meta) {
+    const mapping = meta?.mbid_mapping;
+    const mbid = mapping?.caa_release_mbid || mapping?.release_mbid;
+    const caaId = mapping?.caa_id;
+    /** @type {string[]} */
+    const out = [];
+    if (mbid && caaId) {
+      out.push(`https://archive.org/download/mbid-${mbid}/mbid-${mbid}-${caaId}_thumb250.jpg`);
+    }
+    if (mbid) {
+      out.push(`https://coverartarchive.org/release/${mbid}/front-250`);
+    }
+    return [...new Set(out)];
+  }
+
+  function displayArtist(meta) {
+    const raw = meta?.artist_name || '';
+    const names = meta?.additional_info?.artist_names;
+    if (raw.includes('•') || raw.includes('·')) {
+      if (Array.isArray(names) && names.length) {
+        const cleaned = names
+          .map((n) => String(n).split('•')[0].split('·')[0].trim())
+          .filter(Boolean);
+        const uniq = [...new Set(cleaned)];
+        if (uniq.length) return uniq.join(', ');
+      }
+      return raw.split('•')[0].split('·')[0].trim();
+    }
+    return raw;
+  }
+
+  function formatPlayedAt(tsSeconds) {
+    if (!tsSeconds) return '';
+    const d = new Date(tsSeconds * 1000);
+    const now = new Date();
+    const locale = getLocale() === 'ru' ? 'ru-RU' : 'en-US';
+    const time = d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
+    const sameDay = d.toDateString() === now.toDateString();
+    if (sameDay) return getLocale() === 'ru' ? `Сегодня, ${time}` : `Today, ${time}`;
+    const yesterday = new Date(now);
+    yesterday.setDate(now.getDate() - 1);
+    if (d.toDateString() === yesterday.toDateString()) {
+      return getLocale() === 'ru' ? `Вчера, ${time}` : `Yesterday, ${time}`;
+    }
+    const date = d.toLocaleDateString(locale, { day: '2-digit', month: '2-digit', year: 'numeric' });
+    return `${date}, ${time}`;
+  }
+
+  function buildTrack(meta, listenedAt) {
+    const arts = coverCandidates(meta);
+    return {
+      artist: displayArtist(meta),
+      name: meta?.track_name || '',
+      release: meta?.release_name || '',
+      art: arts[0] ?? null,
+      artAlts: arts.slice(1),
+      listenedAt: listenedAt ?? null
+    };
+  }
+
+  async function loadNowPlaying() {
+    try {
+      const nowRes = await fetch(
+        `https://api.listenbrainz.org/1/user/${encodeURIComponent(LB_USER)}/playing-now`,
+        { cache: 'no-store' }
+      );
+      const nowData = await nowRes.json();
+      const now = nowData?.payload?.listens?.[0];
+
+      if (now?.track_metadata) {
+        const meta = now.track_metadata;
+        artBroken = false;
+        track = buildTrack(meta, null);
+        status = 'playing';
+        if (!track.art) {
+          const keyArtist = track.artist;
+          const keyName = track.name;
+          itunesCover(track.artist, track.name).then((art) => {
+            if (art && track && track.artist === keyArtist && track.name === keyName) {
+              track = { ...track, art };
+            }
+          });
+        }
+        return;
+      }
+
+      const lastRes = await fetch(
+        `https://api.listenbrainz.org/1/user/${encodeURIComponent(LB_USER)}/listens?count=1`,
+        { cache: 'no-store' }
+      );
+      const lastData = await lastRes.json();
+      const last = lastData?.payload?.listens?.[0];
+
+      if (last?.track_metadata) {
+        artBroken = false;
+        track = buildTrack(last.track_metadata, last.listened_at);
+        status = 'last';
+        if (!track.art) {
+          const keyArtist = track.artist;
+          const keyName = track.name;
+          itunesCover(track.artist, track.name).then((art) => {
+            if (art && track && track.artist === keyArtist && track.name === keyName) {
+              track = { ...track, art };
+            }
+          });
+        }
+      } else {
+        track = null;
+        status = 'none';
+      }
+    } catch (e) {
+      status = 'error';
+    }
+  }
+
+  onMount(() => {
+    loadNowPlaying();
+    const id = setInterval(loadNowPlaying, 30000);
+    return () => clearInterval(id);
+  });
+</script>
+
+<div
+  class="rounded-2xl border border-border bg-surface-container-high px-5 py-4 transition-colors duration-500"
+  style={tint
+    ? `background-image: linear-gradient(135deg, rgba(${tint.r}, ${tint.g}, ${tint.b}, 0.30), rgba(${tint.r}, ${tint.g}, ${tint.b}, 0.10) 55%, rgba(${tint.r}, ${tint.g}, ${tint.b}, 0.04))`
+    : undefined}
+>
+  {#if status === 'loading' || status === 'error'}
+    <div class="mb-3 flex items-center gap-2 text-sm tracking-wide text-muted">
+      <span class="relative flex h-2.5 w-2.5">
+        <span class="relative inline-flex h-2.5 w-2.5 rounded-full bg-muted/60"></span>
+      </span>
+      <span>
+        {#if status === 'loading'}
+          {t('now_playing_loading')}
+        {:else if status === 'error'}
+          {t('now_playing_error')}
+        {/if}
+      </span>
+    </div>
+  {/if}
+
+  {#if track}
+    <div class="flex items-center gap-4">
+      {#if track.art && !artBroken}
+        <img
+          src={track.art}
+          alt={track.release ? `${track.artist} - ${track.release}` : `${track.artist} - ${track.name}`}
+          class="h-20 w-20 shrink-0 rounded-xl border border-border object-cover bg-surface-container-highest"
+          referrerpolicy="no-referrer"
+          onerror={() => {
+            if (track?.artAlts?.length) {
+              const [next, ...rest] = track.artAlts;
+              track = { ...track, art: next, artAlts: rest };
+            } else {
+              artBroken = true;
+            }
+          }}
+        />
+      {:else}
+        <div class="flex h-20 w-20 shrink-0 items-center justify-center rounded-xl border border-border bg-surface-container-highest text-muted">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 3a1 1 0 0 1 1 1v9.17a3 3 0 1 1-2-2.83V6.5L7 7.4V16a3 3 0 1 1-2-2.83V7a1 1 0 0 1 .76-.97l6-1.5A1 1 0 0 1 12 3Z"/>
+          </svg>
+        </div>
+      {/if}
+
+      <div class="min-w-0">
+        <p class="truncate text-base font-medium text-fg">{track.artist} — {track.name}</p>
+        {#if track.release}
+          <p class="mt-1 truncate text-sm text-muted">{track.release}</p>
+        {/if}
+        {#if status === 'playing'}
+          <p class="mt-1 truncate text-sm text-muted">{t('now_playing')}</p>
+        {:else if track.listenedAt}
+          <p class="mt-1 truncate text-sm text-muted">{formatPlayedAt(track.listenedAt)}</p>
+        {/if}
+      </div>
+    </div>
+  {:else if status === 'loading'}
+    <p class="text-sm text-muted">...</p>
+  {:else if status !== 'error'}
+    <p class="text-sm text-muted">{t('nothing_playing')}</p>
+  {/if}
+</div>
