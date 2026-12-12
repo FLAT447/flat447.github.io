@@ -231,9 +231,33 @@
   }
 
   onMount(() => {
-    loadNowPlaying();
-    const id = setInterval(loadNowPlaying, 30000);
-    return () => clearInterval(id);
+    let busy = false;
+    async function refresh() {
+      if (busy) return;
+      busy = true;
+      try {
+        await loadNowPlaying();
+      } finally {
+        busy = false;
+      }
+    }
+
+    refresh();
+    const id = setInterval(refresh, 10000);
+
+    const onVisible = () => {
+      if (!document.hidden) refresh();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    window.addEventListener('online', onVisible);
+
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+      window.removeEventListener('online', onVisible);
+    };
   });
 </script>
 
