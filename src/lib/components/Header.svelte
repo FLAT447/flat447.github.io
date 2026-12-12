@@ -4,8 +4,8 @@
   import { t } from '$lib/i18n.svelte.js';
 
   const links = [
-    { href: '#projects', key: 'projects' },
     { href: '#now-playing', key: 'now_playing' },
+    { href: '#projects', key: 'projects' },
     { href: '#support', key: 'support' }
   ];
 </script>
