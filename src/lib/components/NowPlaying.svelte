@@ -314,19 +314,10 @@
     ? `background-image: linear-gradient(135deg, rgba(${tint.r}, ${tint.g}, ${tint.b}, 0.30), rgba(${tint.r}, ${tint.g}, ${tint.b}, 0.10) 55%, rgba(${tint.r}, ${tint.g}, ${tint.b}, 0.04))`
     : undefined}
 >
-  {#if status === 'loading' || status === 'error'}
-    <div class="mb-3 flex items-center gap-2 text-sm tracking-wide text-muted">
-      <span class="relative flex h-2.5 w-2.5">
-        <span class="relative inline-flex h-2.5 w-2.5 rounded-full bg-muted/60"></span>
-      </span>
-      <span>
-        {#if status === 'loading'}
-          {t('now_playing_loading')}
-        {:else if status === 'error'}
-          {t('now_playing_error')}
-        {/if}
-      </span>
-    </div>
+  {#if status === 'loading'}
+    <p class="mb-3 text-sm tracking-wide text-muted">
+      {t('now_playing_loading')}
+    </p>
   {/if}
 
   {#if track}
@@ -354,14 +345,18 @@
         {/if}
         {#if status === 'playing'}
           <p class="mt-1 truncate text-sm text-muted">{t('now_playing')}</p>
+        {:else if status === 'error'}
+          <p class="mt-1 truncate text-sm text-muted">{t('now_playing_error')}</p>
         {:else if track.listenedAt}
           <p class="mt-1 truncate text-sm text-muted">{formatPlayedAt(track.listenedAt)}</p>
         {/if}
       </div>
     </div>
-  {:else if status === 'loading'}
-    <p class="text-sm text-muted">...</p>
-  {:else if status !== 'error'}
-    <p class="text-sm text-muted">{t('nothing_playing')}</p>
+  {:else if status !== 'loading'}
+    {#if status === 'error'}
+      <p class="text-sm text-muted">{t('now_playing_error')}</p>
+    {:else}
+      <p class="text-sm text-muted">{t('nothing_playing')}</p>
+    {/if}
   {/if}
 </div>
