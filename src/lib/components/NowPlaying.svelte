@@ -4,6 +4,8 @@
   import { t, getLocale } from '$lib/i18n.svelte.js';
 
   const LB_USER = 'FLAT447';
+  // Library covers straight from our bot (falls back gracefully when it is offline).
+  const BOT_BASE = 'https://navidrome-flat.tail3d2e88.ts.net/bot';
   let status = $state('loading'); // loading | playing | last | none | error
   let track = $state(
     /** @type {{artist: string, name: string, release?: string, art?: string | null, artAlts?: string[], listenedAt?: number | null} | null} */ (
@@ -163,16 +165,75 @@
     return `${date}, ${time}`;
   }
 
+  /** @type {Map<string, {art: string | null, artAlts: string[], artBroken: boolean, itunesTried: boolean}>} */
+  const artState = new Map();
+
+  function trackKey(artist, name, release) {
+    return `${artist}|||${name}|||${release}`;
+  }
+
+  function botCover(meta) {
+    const title = meta?.track_name || '';
+    if (!title) return null;
+    const params = new URLSearchParams({
+      artist: displayArtist(meta) || meta?.artist_name || '',
+      title,
+      album: meta?.release_name || '',
+      w: '600'
+    });
+    return `${BOT_BASE}/api/cover?${params}`;
+  }
+
   function buildTrack(meta, listenedAt) {
-    const arts = coverCandidates(meta);
+    const bot = botCover(meta);
+    const arts = [...(bot ? [bot] : []), ...coverCandidates(meta)];
+    const artist = displayArtist(meta);
+    const name = meta?.track_name || '';
+    const release = meta?.release_name || '';
+    const saved = artState.get(trackKey(artist, name, release));
     return {
-      artist: displayArtist(meta),
-      name: meta?.track_name || '',
-      release: meta?.release_name || '',
-      art: arts[0] ?? null,
-      artAlts: arts.slice(1),
+      artist,
+      name,
+      release,
+      art: saved ? saved.art : arts[0] ?? null,
+      artAlts: saved ? saved.artAlts : arts.slice(1),
+      itunesTried: saved?.itunesTried ?? false,
       listenedAt: listenedAt ?? null
     };
+  }
+
+  function saveArtState() {
+    if (!track) return;
+    artState.set(trackKey(track.artist, track.name, track.release), {
+      art: track.art,
+      artAlts: track.artAlts || [],
+      artBroken,
+      itunesTried: track.itunesTried || false
+    });
+  }
+
+  async function handleArtError() {
+    if (!track) return;
+    const key = trackKey(track.artist, track.name, track.release);
+    if (track.artAlts?.length) {
+      const [next, ...rest] = track.artAlts;
+      track = { ...track, art: next, artAlts: rest };
+      saveArtState();
+      return;
+    }
+    if (!track.itunesTried) {
+      track = { ...track, itunesTried: true };
+      const artist = track.artist;
+      const name = track.name;
+      const art = await itunesCover(artist, name);
+      if (art && track && trackKey(track.artist, track.name, track.release) === key) {
+        track = { ...track, art, artAlts: [] };
+        saveArtState();
+        return;
+      }
+    }
+    artBroken = true;
+    saveArtState();
   }
 
   async function loadNowPlaying() {
@@ -186,18 +247,11 @@
 
       if (now?.track_metadata) {
         const meta = now.track_metadata;
-        artBroken = false;
-        track = buildTrack(meta, null);
+        const next = buildTrack(meta, null);
+        artBroken =
+          artState.get(trackKey(next.artist, next.name, next.release))?.artBroken ?? false;
+        track = next;
         status = 'playing';
-        if (!track.art) {
-          const keyArtist = track.artist;
-          const keyName = track.name;
-          itunesCover(track.artist, track.name).then((art) => {
-            if (art && track && track.artist === keyArtist && track.name === keyName) {
-              track = { ...track, art };
-            }
-          });
-        }
         return;
       }
 
@@ -209,18 +263,11 @@
       const last = lastData?.payload?.listens?.[0];
 
       if (last?.track_metadata) {
-        artBroken = false;
-        track = buildTrack(last.track_metadata, last.listened_at);
+        const next = buildTrack(last.track_metadata, last.listened_at);
+        artBroken =
+          artState.get(trackKey(next.artist, next.name, next.release))?.artBroken ?? false;
+        track = next;
         status = 'last';
-        if (!track.art) {
-          const keyArtist = track.artist;
-          const keyName = track.name;
-          itunesCover(track.artist, track.name).then((art) => {
-            if (art && track && track.artist === keyArtist && track.name === keyName) {
-              track = { ...track, art };
-            }
-          });
-        }
       } else {
         track = null;
         status = 'none';
@@ -290,14 +337,7 @@
           alt={track.release ? `${track.artist} - ${track.release}` : `${track.artist} - ${track.name}`}
           class="h-20 w-20 shrink-0 rounded-xl border border-border object-cover bg-surface-container-highest"
           referrerpolicy="no-referrer"
-          onerror={() => {
-            if (track?.artAlts?.length) {
-              const [next, ...rest] = track.artAlts;
-              track = { ...track, art: next, artAlts: rest };
-            } else {
-              artBroken = true;
-            }
-          }}
+          onerror={handleArtError}
         />
       {:else}
         <div class="flex h-20 w-20 shrink-0 items-center justify-center rounded-xl border border-border bg-surface-container-highest text-muted">
