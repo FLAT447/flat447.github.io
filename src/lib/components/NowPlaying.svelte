@@ -321,17 +321,17 @@
   {/if}
 
   {#if track}
-    <div class="flex items-center gap-4">
+    <div class="flex items-center gap-3 sm:gap-4">
       {#if track.art && !artBroken}
         <img
           src={track.art}
           alt={track.release ? `${track.artist} - ${track.release}` : `${track.artist} - ${track.name}`}
-          class="h-20 w-20 shrink-0 rounded-xl border border-border object-cover bg-surface-container-highest"
+          class="h-16 w-16 shrink-0 rounded-xl border border-border object-cover bg-surface-container-highest sm:h-20 sm:w-20"
           referrerpolicy="no-referrer"
           onerror={handleArtError}
         />
       {:else}
-        <div class="flex h-20 w-20 shrink-0 items-center justify-center rounded-xl border border-border bg-surface-container-highest text-muted">
+        <div class="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl border border-border bg-surface-container-highest text-muted sm:h-20 sm:w-20">
           <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M12 3a1 1 0 0 1 1 1v9.17a3 3 0 1 1-2-2.83V6.5L7 7.4V16a3 3 0 1 1-2-2.83V7a1 1 0 0 1 .76-.97l6-1.5A1 1 0 0 1 12 3Z"/>
           </svg>
@@ -339,16 +339,16 @@
       {/if}
 
       <div class="min-w-0">
-        <p class="truncate text-base font-medium text-fg">{track.artist} — {track.name}</p>
+        <p class="truncate text-sm font-medium text-fg sm:text-base">{track.artist} — {track.name}</p>
         {#if track.release}
-          <p class="mt-1 truncate text-sm text-muted">{track.release}</p>
+          <p class="mt-1 truncate text-xs text-muted sm:text-sm">{track.release}</p>
         {/if}
         {#if status === 'playing'}
-          <p class="mt-1 truncate text-sm text-muted">{t('now_playing')}</p>
+          <p class="mt-1 truncate text-xs text-muted sm:text-sm">{t('now_playing')}</p>
         {:else if status === 'error'}
-          <p class="mt-1 truncate text-sm text-muted">{t('now_playing_error')}</p>
+          <p class="mt-1 truncate text-xs text-muted sm:text-sm">{t('now_playing_error')}</p>
         {:else if track.listenedAt}
-          <p class="mt-1 truncate text-sm text-muted">{formatPlayedAt(track.listenedAt)}</p>
+          <p class="mt-1 truncate text-xs text-muted sm:text-sm">{formatPlayedAt(track.listenedAt)}</p>
         {/if}
       </div>
     </div>

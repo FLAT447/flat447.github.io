@@ -4,8 +4,10 @@
   import ProjectCard from '$lib/components/ProjectCard.svelte';
   import NowPlaying from '$lib/components/NowPlaying.svelte';
   import CopyRow from '$lib/components/CopyRow.svelte';
-  import { projects, crypto } from '$lib/data.js';
+  import SocialLink from '$lib/components/SocialLink.svelte';
+  import { projects, crypto, socials } from '$lib/data.js';
   import { t } from '$lib/i18n.svelte.js';
+
 </script>
 
 <svelte:head>
@@ -38,6 +40,14 @@
   <div class="grid gap-4 sm:grid-cols-2">
     {#each projects as project}
       <ProjectCard {project} />
+    {/each}
+  </div>
+</Section>
+
+<Section id="socials" title={t('socials')}>
+  <div class="grid gap-3 sm:grid-cols-2">
+    {#each socials as social}
+      <SocialLink {social} />
     {/each}
   </div>
 </Section>

@@ -30,7 +30,7 @@
   href={social.href}
   target="_blank"
   rel="noopener noreferrer"
-  class="flex items-center gap-3 rounded-2xl border border-border bg-surface-container-high px-5 py-4 text-fg transition hover:border-tertiary hover:text-tertiary hover:bg-tertiary/10"
+  class="flex items-center gap-3 rounded-2xl border border-border bg-surface-container-high px-4 py-3.5 text-fg transition hover:border-tertiary hover:text-tertiary hover:bg-tertiary/10 sm:px-5 sm:py-4"
 >
   <svg
     width="22"
@@ -38,8 +38,9 @@
     viewBox={icon.viewBox ?? '0 0 24 24'}
     fill="currentColor"
     aria-hidden="true"
+    class="shrink-0"
   >
     <path d={icon.path} transform={icon.transform} fill-rule="evenodd" />
   </svg>
-  <span class="text-base font-medium">{t(social.labelKey)}</span>
+  <span class="min-w-0 text-sm font-medium sm:text-base">{t(social.labelKey)}</span>
 </a>

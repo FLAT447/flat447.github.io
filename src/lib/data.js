@@ -28,11 +28,11 @@ export const artists = [
 ];
 
 export const socials = [
-  { labelKey: 'soc_tg_channel', href: 'https://t.me/flat4470', icon: 'telegram' },
-  { labelKey: 'soc_tiktok', href: 'https://tiktok.com/@flflat447', icon: 'tiktok' },
   { labelKey: 'soc_tg_pm', href: 'https://t.me/flflat447', icon: 'telegram' },
-  { labelKey: 'soc_vk_pm', href: 'https://vk.ru/alexey20082012', icon: 'vk' },
-  { labelKey: 'soc_openvk', href: 'https://openvk.org/flat447', icon: 'openvk' }
+  { labelKey: 'soc_tg_channel', href: 'https://t.me/flat4470', icon: 'telegram' },
+  { labelKey: 'soc_vk', href: 'https://vk.ru/alexey20082012', icon: 'vk' },
+  { labelKey: 'soc_openvk', href: 'https://openvk.org/flat447', icon: 'openvk' },
+  { labelKey: 'soc_tiktok', href: 'https://tiktok.com/@flflat447', icon: 'tiktok' }
 ];
 
 export const crypto = [

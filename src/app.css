@@ -133,9 +133,17 @@ body {
   background-color: var(--bg);
   color: var(--fg);
   font-family: 'Google Sans', 'Product Sans', ui-sans-serif, system-ui, sans-serif;
-  font-size: 18px;
+  font-size: 16px;
   line-height: 1.6;
   transition: background-color 0.3s ease, color 0.3s ease;
+  overflow-x: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (min-width: 640px) {
+  body {
+    font-size: 18px;
+  }
 }
 
 ::selection {
