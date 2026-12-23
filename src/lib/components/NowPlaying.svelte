@@ -254,7 +254,20 @@
 
       if (nowData?.currently_playing && nowData?.track) {
         const meta = koitoMeta(nowData.track);
-        const next = buildTrack(meta, null);
+        // fetch album title from Koito if album_id is present
+        let albumTitle = '';
+        if (nowData.track.album_id) {
+          try {
+            const albumRes = await fetch(`${KOITO_BASE}/apis/web/v1/album/${nowData.track.album_id}`, {
+              cache: 'no-store'
+            });
+            const albumData = await albumRes.json();
+            albumTitle = albumData?.title || '';
+          } catch (_) {
+            // ignore album fetch errors
+          }
+        }
+        const next = buildTrack({ ...meta, release_name: albumTitle }, null);
         artBroken =
           artState.get(trackKey(next.artist, next.name, next.release))?.artBroken ?? false;
         track = next;
