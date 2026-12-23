@@ -3,9 +3,18 @@
   import { onMount } from 'svelte';
   import { t, getLocale } from '$lib/i18n.svelte.js';
 
-  const LB_USER = 'FLAT447';
+  const KOITO_BASE = 'https://navidrome-flat.tail3d2e88.ts.net/koito';
   // Library covers straight from our bot (falls back gracefully when it is offline).
   const BOT_BASE = 'https://navidrome-flat.tail3d2e88.ts.net/bot';
+
+  function koitoMeta(t) {
+    if (!t) return null;
+    return {
+      artist_name: (t.artists || []).map((a) => a.name).filter(Boolean).join(', '),
+      track_name: t.title || '',
+      release_name: ''
+    };
+  }
   let status = $state('loading'); // loading | playing | last | none | error
   let track = $state(
     /** @type {{artist: string, name: string, release?: string, art?: string | null, artAlts?: string[], listenedAt?: number | null} | null} */ (
@@ -238,15 +247,13 @@
 
   async function loadNowPlaying() {
     try {
-      const nowRes = await fetch(
-        `https://api.listenbrainz.org/1/user/${encodeURIComponent(LB_USER)}/playing-now`,
-        { cache: 'no-store' }
-      );
+      const nowRes = await fetch(`${KOITO_BASE}/apis/web/v1/now-playing`, {
+        cache: 'no-store'
+      });
       const nowData = await nowRes.json();
-      const now = nowData?.payload?.listens?.[0];
 
-      if (now?.track_metadata) {
-        const meta = now.track_metadata;
+      if (nowData?.currently_playing && nowData?.track) {
+        const meta = koitoMeta(nowData.track);
         const next = buildTrack(meta, null);
         artBroken =
           artState.get(trackKey(next.artist, next.name, next.release))?.artBroken ?? false;
@@ -255,15 +262,15 @@
         return;
       }
 
-      const lastRes = await fetch(
-        `https://api.listenbrainz.org/1/user/${encodeURIComponent(LB_USER)}/listens?count=1`,
-        { cache: 'no-store' }
-      );
+      const lastRes = await fetch(`${KOITO_BASE}/apis/web/v1/listens?limit=1`, {
+        cache: 'no-store'
+      });
       const lastData = await lastRes.json();
-      const last = lastData?.payload?.listens?.[0];
+      const last = lastData?.items?.[0];
 
-      if (last?.track_metadata) {
-        const next = buildTrack(last.track_metadata, last.listened_at);
+      if (last?.track) {
+        const listenedAt = last.time ? Math.floor(Date.parse(last.time) / 1000) : null;
+        const next = buildTrack(koitoMeta(last.track), listenedAt);
         artBroken =
           artState.get(trackKey(next.artist, next.name, next.release))?.artBroken ?? false;
         track = next;
