@@ -262,9 +262,10 @@
         return;
       }
 
-      const lastRes = await fetch(`${KOITO_BASE}/apis/web/v1/listens?limit=1`, {
-        cache: 'no-store'
-      });
+      const lastRes = await fetch(
+        `${KOITO_BASE}/apis/web/v1/listens?limit=1&period=all_time`,
+        { cache: 'no-store' }
+      );
       const lastData = await lastRes.json();
       const last = lastData?.items?.[0];
 
