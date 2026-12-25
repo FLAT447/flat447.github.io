@@ -15,6 +15,38 @@
       release_name: ''
     };
   }
+
+  /** @type {Map<number, string>} */
+  const albumTitleCache = new Map();
+
+  async function fetchAlbumTitle(trackData) {
+    if (!trackData) return '';
+    let albumId = trackData.album_id;
+    if (!albumId && trackData.id != null) {
+      if (albumTitleCache.has(trackData.id)) return albumTitleCache.get(trackData.id);
+      try {
+        const trackRes = await fetch(`${KOITO_BASE}/apis/web/v1/track/${trackData.id}`, {
+          cache: 'no-store'
+        });
+        if (!trackRes.ok) return '';
+        albumId = (await trackRes.json())?.album_id;
+      } catch (_) {
+        return '';
+      }
+    }
+    if (!albumId) return '';
+    try {
+      const albumRes = await fetch(`${KOITO_BASE}/apis/web/v1/album/${albumId}`, {
+        cache: 'no-store'
+      });
+      if (!albumRes.ok) return '';
+      const title = (await albumRes.json())?.title || '';
+      if (trackData.id != null) albumTitleCache.set(trackData.id, title);
+      return title;
+    } catch (_) {
+      return '';
+    }
+  }
   let status = $state('loading'); // loading | playing | last | none | error
   let track = $state(
     /** @type {{artist: string, name: string, release?: string, art?: string | null, artAlts?: string[], listenedAt?: number | null} | null} */ (
@@ -254,19 +286,7 @@
 
       if (nowData?.currently_playing && nowData?.track) {
         const meta = koitoMeta(nowData.track);
-        // fetch album title from Koito if album_id is present
-        let albumTitle = '';
-        if (nowData.track.album_id) {
-          try {
-            const albumRes = await fetch(`${KOITO_BASE}/apis/web/v1/album/${nowData.track.album_id}`, {
-              cache: 'no-store'
-            });
-            const albumData = await albumRes.json();
-            albumTitle = albumData?.title || '';
-          } catch (_) {
-            // ignore album fetch errors
-          }
-        }
+        const albumTitle = await fetchAlbumTitle(nowData.track);
         const next = buildTrack({ ...meta, release_name: albumTitle }, null);
         artBroken =
           artState.get(trackKey(next.artist, next.name, next.release))?.artBroken ?? false;
@@ -284,7 +304,8 @@
 
       if (last?.track) {
         const listenedAt = last.time ? Math.floor(Date.parse(last.time) / 1000) : null;
-        const next = buildTrack(koitoMeta(last.track), listenedAt);
+        const albumTitle = await fetchAlbumTitle(last.track);
+        const next = buildTrack({ ...koitoMeta(last.track), release_name: albumTitle }, listenedAt);
         artBroken =
           artState.get(trackKey(next.artist, next.name, next.release))?.artBroken ?? false;
         track = next;
