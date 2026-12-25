@@ -3,7 +3,7 @@
   import { onMount } from 'svelte';
   import { t, getLocale } from '$lib/i18n.svelte.js';
 
-  const KOITO_BASE = 'https://navidrome-flat.tail3d2e88.ts.net/koito';
+  const KOITO_BASE = 'https://navidrome-flat.tail3d2e88.ts.net:8443';
   // Library covers straight from our bot (falls back gracefully when it is offline).
   const BOT_BASE = 'https://navidrome-flat.tail3d2e88.ts.net/bot';
 
@@ -49,12 +49,19 @@
   }
   let status = $state('loading'); // loading | playing | last | none | error
   let track = $state(
-    /** @type {{artist: string, name: string, release?: string, art?: string | null, artAlts?: string[], listenedAt?: number | null} | null} */ (
+    /** @type {{id: number | null, artist: string, name: string, release?: string, art?: string | null, artAlts?: string[], itunesTried?: boolean, listenedAt?: number | null} | null} */ (
       null
     )
   );
   let artBroken = $state(false);
   let tint = $state(/** @type {{r:number,g:number,b:number} | null} */ (null));
+  let dialogEl = $state(null);
+  let dialogOpen = $state(false);
+  let navidromeLink = $state('');
+  let linkLoading = $state(false);
+  let linkError = $state(false);
+  /** @type {Map<string, string>} */
+  const navidromeLinkCache = new Map();
   /** @type {Map<string, string | null>} */
   const itunesCache = new Map();
 
@@ -225,7 +232,7 @@
     return `${BOT_BASE}/api/cover?${params}`;
   }
 
-  function buildTrack(meta, listenedAt) {
+  function buildTrack(meta, listenedAt, id = null) {
     const bot = botCover(meta);
     const arts = [...(bot ? [bot] : []), ...coverCandidates(meta)];
     const artist = displayArtist(meta);
@@ -233,6 +240,7 @@
     const release = meta?.release_name || '';
     const saved = artState.get(trackKey(artist, name, release));
     return {
+      id,
       artist,
       name,
       release,
@@ -287,7 +295,7 @@
       if (nowData?.currently_playing && nowData?.track) {
         const meta = koitoMeta(nowData.track);
         const albumTitle = await fetchAlbumTitle(nowData.track);
-        const next = buildTrack({ ...meta, release_name: albumTitle }, null);
+        const next = buildTrack({ ...meta, release_name: albumTitle }, null, nowData.track.id ?? null);
         artBroken =
           artState.get(trackKey(next.artist, next.name, next.release))?.artBroken ?? false;
         track = next;
@@ -305,7 +313,7 @@
       if (last?.track) {
         const listenedAt = last.time ? Math.floor(Date.parse(last.time) / 1000) : null;
         const albumTitle = await fetchAlbumTitle(last.track);
-        const next = buildTrack({ ...koitoMeta(last.track), release_name: albumTitle }, listenedAt);
+        const next = buildTrack({ ...koitoMeta(last.track), release_name: albumTitle }, listenedAt, last.track.id ?? null);
         artBroken =
           artState.get(trackKey(next.artist, next.name, next.release))?.artBroken ?? false;
         track = next;
@@ -318,6 +326,58 @@
       status = 'error';
     }
   }
+
+  function openDialog() {
+    if (!track) return;
+    dialogOpen = true;
+    if (dialogEl && !dialogEl.open) dialogEl.showModal();
+  }
+
+  function closeDialog() {
+    dialogEl?.close();
+    dialogOpen = false;
+  }
+
+  $effect(() => {
+    if (!dialogOpen || !track) return;
+    const current = track;
+    const key = trackKey(current.artist, current.name, current.release);
+    if (navidromeLinkCache.has(key)) {
+      navidromeLink = navidromeLinkCache.get(key);
+      linkError = false;
+      linkLoading = false;
+      return;
+    }
+    let cancelled = false;
+    navidromeLink = '';
+    linkError = false;
+    linkLoading = true;
+    const params = new URLSearchParams({
+      artist: current.artist,
+      title: current.name,
+      album: current.release || ''
+    });
+    fetch(`${BOT_BASE}/api/link?${params}`, { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled) return;
+        if (data?.url) {
+          navidromeLinkCache.set(key, data.url);
+          navidromeLink = data.url;
+        } else {
+          linkError = true;
+        }
+      })
+      .catch(() => {
+        if (!cancelled) linkError = true;
+      })
+      .finally(() => {
+        if (!cancelled) linkLoading = false;
+      });
+    return () => {
+      cancelled = true;
+    };
+  });
 
   onMount(() => {
     let busy = false;
@@ -380,7 +440,7 @@
         </div>
       {/if}
 
-      <div class="min-w-0">
+      <div class="min-w-0 flex-1">
         <p class="truncate text-sm font-medium text-fg sm:text-base">{track.artist} — {track.name}</p>
         {#if track.release}
           <p class="mt-1 truncate text-xs text-muted sm:text-sm">{track.release}</p>
@@ -393,6 +453,19 @@
           <p class="mt-1 truncate text-xs text-muted sm:text-sm">{formatPlayedAt(track.listenedAt)}</p>
         {/if}
       </div>
+
+      <button
+        type="button"
+        class="ml-auto inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-border bg-surface-container-highest text-muted transition hover:border-primary hover:text-primary"
+        aria-label={t('open_track')}
+        title={t('open_track')}
+        onclick={openDialog}
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M13 5h6v6M19 5l-8 8" />
+          <path d="M19 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h4" />
+        </svg>
+      </button>
     </div>
   {:else if status !== 'loading'}
     {#if status === 'error'}
@@ -402,3 +475,80 @@
     {/if}
   {/if}
 </div>
+
+<dialog
+  bind:this={dialogEl}
+  onclose={() => (dialogOpen = false)}
+  onclick={(e) => {
+    if (e.target === dialogEl) closeDialog();
+  }}
+  aria-labelledby="open-track-title"
+  class="fixed inset-0 m-auto max-h-[85vh] w-[min(28rem,calc(100vw-2rem))] overflow-y-auto rounded-2xl border border-border bg-surface-container-low p-0 text-fg elev-2 backdrop:bg-black/55"
+>
+  {#if track}
+    <div class="flex items-start justify-between gap-3 border-b border-border/70 px-5 py-4">
+      <div class="min-w-0">
+        <h3 id="open-track-title" class="text-lg font-bold tracking-tight">{t('open_track')}</h3>
+        <p class="mt-0.5 truncate text-sm text-muted">{track.artist} — {track.name}</p>
+      </div>
+      <button
+        type="button"
+        class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border bg-surface-container-highest text-muted transition hover:border-primary hover:text-primary"
+        aria-label={t('close')}
+        onclick={closeDialog}
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <path d="M6 6l12 12M18 6 6 18" />
+        </svg>
+      </button>
+    </div>
+
+    <div class="flex flex-col gap-2.5 p-4">
+      {#if navidromeLink}
+        <a
+          href={navidromeLink}
+          target="_blank"
+          rel="noopener noreferrer"
+          onclick={closeDialog}
+          class="flex items-center gap-3 rounded-xl border border-border bg-surface-container-high px-4 py-3 transition hover:border-primary hover:bg-primary-container/30"
+        >
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" class="shrink-0 text-primary" aria-hidden="true">
+            <path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z" />
+          </svg>
+          <span class="text-sm font-medium text-fg">{t('open_navidrome')}</span>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="ml-auto shrink-0 text-muted" aria-hidden="true">
+            <path d="M13 5h6v6M19 5l-8 8" />
+            <path d="M19 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h4" />
+          </svg>
+        </a>
+      {:else}
+        <div class="flex items-center gap-3 rounded-xl border border-border bg-surface-container-high px-4 py-3 text-sm text-muted">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" class="shrink-0 text-primary" aria-hidden="true">
+            <path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z" />
+          </svg>
+          <span>{linkError ? t('link_error') : linkLoading ? t('link_loading') : t('open_navidrome')}</span>
+        </div>
+      {/if}
+
+      {#if track.id != null}
+        <a
+          href={`${KOITO_BASE}/track/${track.id}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          onclick={closeDialog}
+          class="flex items-center gap-3 rounded-xl border border-border bg-surface-container-high px-4 py-3 transition hover:border-primary hover:bg-primary-container/30"
+        >
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 text-tertiary" aria-hidden="true">
+            <path d="M3 3v18h18" />
+            <path d="m7 14 4-4 3 3 5-6" />
+          </svg>
+          <span class="text-sm font-medium text-fg">{t('open_koito')}</span>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="ml-auto shrink-0 text-muted" aria-hidden="true">
+            <path d="M13 5h6v6M19 5l-8 8" />
+            <path d="M19 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h4" />
+          </svg>
+        </a>
+      {/if}
+    </div>
+  {/if}
+</dialog>

@@ -32,6 +32,12 @@ const translations = {
     now_playing_loading: 'Загружаю...',
     now_playing_error: 'Не удалось загрузить статус',
     nothing_playing: 'Пока ничего не слушал',
+    open_track: 'Открыть трек',
+    close: 'Закрыть',
+    open_navidrome: 'В Navidrome',
+    open_koito: 'В Koito',
+    link_loading: 'Получаю ссылку...',
+    link_error: 'Трек не найден в библиотеке',
   },
   en: {
     projects: 'Projects',
@@ -65,6 +71,12 @@ const translations = {
     now_playing_loading: 'Loading...',
     now_playing_error: 'Could not load status',
     nothing_playing: 'Nothing played yet',
+    open_track: 'Open track',
+    close: 'Close',
+    open_navidrome: 'In Navidrome',
+    open_koito: 'In Koito',
+    link_loading: 'Getting link...',
+    link_error: 'Track not found in the library',
   }
 };
 
