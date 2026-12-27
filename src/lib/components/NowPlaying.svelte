@@ -54,8 +54,15 @@
     )
   );
   let artBroken = $state(false);
+  let history = $state(
+    /** @type {Array<{id: number | null, artist: string, name: string, release?: string, art?: string | null, artAlts?: string[], itunesTried?: boolean, listenedAt?: number | null}>} */ (
+      []
+    )
+  );
+  let historyLoadedKey = null;
   let tint = $state(/** @type {{r:number,g:number,b:number} | null} */ (null));
   let dialogEl = $state(null);
+  let dialogTrack = $state(null);
   let dialogOpen = $state(false);
   let navidromeLink = $state('');
   let linkLoading = $state(false);
@@ -261,6 +268,81 @@
     });
   }
 
+  function historyTrackKey(item) {
+    return item?.id != null ? `id:${item.id}` : `${item?.artist || ''}|||${item?.name || ''}`;
+  }
+
+  function koitoImageUrl(image) {
+    const path = image?.large || image?.medium || image?.small || image?.xs;
+    if (!path) return null;
+    if (/^https?:\/\//i.test(path)) return path;
+    return `${KOITO_BASE}${path.startsWith('/') ? '' : '/'}${path}`;
+  }
+
+  function buildHistoryTrack(item) {
+    const raw = item?.track;
+    if (!raw) return null;
+    const meta = koitoMeta(raw);
+    const listenedAt = item?.time ? Math.floor(Date.parse(item.time) / 1000) : null;
+    const base = buildTrack(meta, listenedAt, raw.id ?? null);
+    const imageUrl = koitoImageUrl(raw.image);
+    if (!imageUrl) return base;
+    const fallbackArts = [base.art, ...(base.artAlts || [])].filter(
+      (url) => url && url !== imageUrl
+    );
+    return {
+      ...base,
+      art: imageUrl,
+      artAlts: [...new Set(fallbackArts)]
+    };
+  }
+
+  function handleHistoryArtError(key) {
+    history = history.map((item) => {
+      if (historyTrackKey(item) !== key) return item;
+      if (item.artAlts?.length) {
+        const [next, ...rest] = item.artAlts;
+        return { ...item, art: next, artAlts: rest };
+      }
+      return { ...item, art: null, artAlts: [] };
+    });
+  }
+
+  async function loadHistory(exclude, key) {
+    if (historyLoadedKey === key) return;
+    try {
+      const res = await fetch(
+        `${KOITO_BASE}/apis/web/v1/listens?limit=50&period=all_time`,
+        { cache: 'no-store' }
+      );
+      if (!res.ok) return;
+      const data = await res.json();
+      const items = Array.isArray(data?.items) ? data.items : [];
+      const seen = new Set();
+      if (exclude) {
+        if (exclude.id != null) seen.add(`id:${exclude.id}`);
+        seen.add(`name:${norm(exclude.artist)}|||${norm(exclude.name)}`);
+      }
+      /** @type {typeof history} */
+      const next = [];
+      for (const item of items) {
+        const raw = item?.track;
+        if (!raw) continue;
+        const nameKey = `name:${norm(koitoMeta(raw).artist_name)}|||${norm(raw.title)}`;
+        const keys = raw.id != null ? [`id:${raw.id}`, nameKey] : [nameKey];
+        if (keys.some((k) => seen.has(k))) continue;
+        keys.forEach((k) => seen.add(k));
+        const built = buildHistoryTrack(item);
+        if (built && built.name && built.artist) next.push(built);
+        if (next.length >= 6) break;
+      }
+      history = next;
+      historyLoadedKey = key;
+    } catch (_) {
+      // keep previous history if loading fails
+    }
+  }
+
   async function handleArtError() {
     if (!track) return;
     const key = trackKey(track.artist, track.name, track.release);
@@ -300,6 +382,7 @@
           artState.get(trackKey(next.artist, next.name, next.release))?.artBroken ?? false;
         track = next;
         status = 'playing';
+        await loadHistory(next, `${status}:${historyTrackKey(next)}`);
         return;
       }
 
@@ -318,8 +401,11 @@
           artState.get(trackKey(next.artist, next.name, next.release))?.artBroken ?? false;
         track = next;
         status = 'last';
+        await loadHistory(next, `${status}:${historyTrackKey(next)}`);
       } else {
         track = null;
+        history = [];
+        historyLoadedKey = null;
         status = 'none';
       }
     } catch (e) {
@@ -327,10 +413,19 @@
     }
   }
 
-  function openDialog() {
-    if (!track) return;
+  function showDialog(selectedTrack) {
+    if (!selectedTrack) return;
+    dialogTrack = selectedTrack;
     dialogOpen = true;
     if (dialogEl && !dialogEl.open) dialogEl.showModal();
+  }
+
+  function openDialog() {
+    showDialog(track);
+  }
+
+  function openHistoryDialog(selectedTrack) {
+    showDialog(selectedTrack);
   }
 
   function closeDialog() {
@@ -339,8 +434,8 @@
   }
 
   $effect(() => {
-    if (!dialogOpen || !track) return;
-    const current = track;
+    if (!dialogOpen || !dialogTrack) return;
+    const current = dialogTrack;
     const key = trackKey(current.artist, current.name, current.release);
     if (navidromeLinkCache.has(key)) {
       navidromeLink = navidromeLinkCache.get(key);
@@ -411,57 +506,60 @@
 </script>
 
 <div
-  class="rounded-2xl border border-border bg-surface-container-high px-5 py-4 transition-colors duration-500"
+  class="rounded-2xl border border-border bg-surface-container-high px-3.5 py-3 transition-colors duration-500 sm:px-5 sm:py-4"
   style={tint
     ? `background-image: linear-gradient(135deg, rgba(${tint.r}, ${tint.g}, ${tint.b}, 0.30), rgba(${tint.r}, ${tint.g}, ${tint.b}, 0.10) 55%, rgba(${tint.r}, ${tint.g}, ${tint.b}, 0.04))`
     : undefined}
 >
   {#if status === 'loading'}
-    <p class="mb-3 text-sm tracking-wide text-muted">
+    <p class="mb-2 text-xs tracking-wide text-muted sm:mb-3 sm:text-sm">
       {t('now_playing_loading')}
     </p>
   {/if}
 
   {#if track}
-    <div class="flex items-center gap-3 sm:gap-4">
+    <div class="flex items-center gap-2.5 sm:gap-4">
+      <span class="w-3 shrink-0 text-center text-[10px] font-medium tabular-nums text-muted sm:w-4 sm:text-xs">
+        1
+      </span>
       {#if track.art && !artBroken}
         <img
           src={track.art}
           alt={track.release ? `${track.artist} - ${track.release}` : `${track.artist} - ${track.name}`}
-          class="h-16 w-16 shrink-0 rounded-xl border border-border object-cover bg-surface-container-highest sm:h-20 sm:w-20"
+          class="h-12 w-12 shrink-0 rounded-lg border border-border object-cover bg-surface-container-highest sm:h-20 sm:w-20 sm:rounded-xl"
           referrerpolicy="no-referrer"
           onerror={handleArtError}
         />
       {:else}
-        <div class="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl border border-border bg-surface-container-highest text-muted sm:h-20 sm:w-20">
-          <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-container-highest text-muted sm:h-20 sm:w-20 sm:rounded-xl">
+          <svg class="h-5 w-5 sm:h-7 sm:w-7" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M12 3a1 1 0 0 1 1 1v9.17a3 3 0 1 1-2-2.83V6.5L7 7.4V16a3 3 0 1 1-2-2.83V7a1 1 0 0 1 .76-.97l6-1.5A1 1 0 0 1 12 3Z"/>
           </svg>
         </div>
       {/if}
 
       <div class="min-w-0 flex-1">
-        <p class="truncate text-sm font-medium text-fg sm:text-base">{track.artist} — {track.name}</p>
+        <p class="truncate text-xs font-medium text-fg sm:text-base">{track.artist} — {track.name}</p>
         {#if track.release}
-          <p class="mt-1 truncate text-xs text-muted sm:text-sm">{track.release}</p>
+          <p class="mt-0.5 truncate text-[11px] text-muted sm:mt-1 sm:text-sm">{track.release}</p>
         {/if}
         {#if status === 'playing'}
-          <p class="mt-1 truncate text-xs text-muted sm:text-sm">{t('now_playing')}</p>
+          <p class="mt-0.5 truncate text-[11px] text-muted sm:mt-1 sm:text-sm">{t('now_playing')}</p>
         {:else if status === 'error'}
-          <p class="mt-1 truncate text-xs text-muted sm:text-sm">{t('now_playing_error')}</p>
+          <p class="mt-0.5 truncate text-[11px] text-muted sm:mt-1 sm:text-sm">{t('now_playing_error')}</p>
         {:else if track.listenedAt}
-          <p class="mt-1 truncate text-xs text-muted sm:text-sm">{formatPlayedAt(track.listenedAt)}</p>
+          <p class="mt-0.5 truncate text-[11px] text-muted sm:mt-1 sm:text-sm">{formatPlayedAt(track.listenedAt)}</p>
         {/if}
       </div>
 
       <button
         type="button"
-        class="ml-auto inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-border bg-surface-container-highest text-muted transition hover:border-primary hover:text-primary"
+        class="ml-auto inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-surface-container-highest text-muted transition hover:border-primary hover:text-primary sm:h-10 sm:w-10"
         aria-label={t('open_track')}
         title={t('open_track')}
         onclick={openDialog}
       >
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg class="h-4 w-4 sm:h-[18px] sm:w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M13 5h6v6M19 5l-8 8" />
           <path d="M19 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h4" />
         </svg>
@@ -469,12 +567,63 @@
     </div>
   {:else if status !== 'loading'}
     {#if status === 'error'}
-      <p class="text-sm text-muted">{t('now_playing_error')}</p>
+      <p class="text-xs text-muted sm:text-sm">{t('now_playing_error')}</p>
     {:else}
-      <p class="text-sm text-muted">{t('nothing_playing')}</p>
+      <p class="text-xs text-muted sm:text-sm">{t('nothing_playing')}</p>
     {/if}
   {/if}
 </div>
+
+{#if history.length > 0}
+  <div class="mt-1.5 sm:mt-2">
+    <div class="grid grid-cols-1 gap-1.5 min-[420px]:grid-cols-2 sm:gap-2">
+      {#each history as item, index (historyTrackKey(item))}
+        {@const key = historyTrackKey(item)}
+        <button
+          type="button"
+          onclick={() => openHistoryDialog(item)}
+          class="group flex w-full min-w-0 items-center gap-2 rounded-xl border border-border bg-surface-container-high px-2.5 py-1.5 text-left transition hover:border-primary hover:bg-primary-container/25 sm:gap-2.5 sm:rounded-2xl sm:px-3 sm:py-2"
+        >
+          <span class="w-3 shrink-0 text-center text-[10px] font-medium tabular-nums text-muted sm:w-4 sm:text-xs">
+            {index + 2}
+          </span>
+          <div class="h-8 w-8 shrink-0 overflow-hidden rounded-md border border-border bg-surface-container-highest sm:h-11 sm:w-11 sm:rounded-lg">
+            {#if item.art}
+              <img
+                src={item.art}
+                alt={item.artist ? `${item.artist} - ${item.name}` : item.name}
+                class="h-full w-full object-cover"
+                referrerpolicy="no-referrer"
+                loading="lazy"
+                onerror={() => handleHistoryArtError(key)}
+              />
+            {:else}
+              <div class="flex h-full w-full items-center justify-center text-muted">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" class="sm:h-[18px] sm:w-[18px]">
+                  <path d="M12 3a1 1 0 0 1 1 1v9.17a3 3 0 1 1-2-2.83V6.5L7 7.4V16a3 3 0 1 1-2-2.83V7a1 1 0 0 1 .76-.97l6-1.5A1 1 0 0 1 12 3Z"/>
+                </svg>
+              </div>
+            {/if}
+          </div>
+          <div class="min-w-0 flex-1">
+            <p class="truncate text-[11px] font-medium text-fg sm:text-sm">{item.artist} — {item.name}</p>
+            {#if item.listenedAt}
+              <p class="mt-0.5 truncate text-[10px] text-muted sm:text-xs">
+                {formatPlayedAt(item.listenedAt)}
+              </p>
+            {/if}
+          </div>
+          <span class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-border bg-surface-container-highest text-muted transition group-hover:border-primary group-hover:text-primary sm:h-7 sm:w-7">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="sm:h-[13px] sm:w-[13px]">
+              <path d="M13 5h6v6M19 5l-8 8" />
+              <path d="M19 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h4" />
+            </svg>
+          </span>
+        </button>
+      {/each}
+    </div>
+  </div>
+{/if}
 
 <dialog
   bind:this={dialogEl}
@@ -483,66 +632,66 @@
     if (e.target === dialogEl) closeDialog();
   }}
   aria-labelledby="open-track-title"
-  class="fixed inset-0 m-auto max-h-[85vh] w-[min(28rem,calc(100vw-2rem))] overflow-y-auto rounded-2xl border border-border bg-surface-container-low p-0 text-fg elev-2 backdrop:bg-black/55"
+  class="fixed inset-0 m-auto max-h-[85vh] w-[min(28rem,calc(100vw-1.5rem))] overflow-y-auto rounded-2xl border border-border bg-surface-container-low p-0 text-fg elev-2 backdrop:bg-black/55 sm:w-[min(28rem,calc(100vw-2rem))]"
 >
-  {#if track}
-    <div class="flex items-start justify-between gap-3 border-b border-border/70 px-5 py-4">
+  {#if dialogTrack}
+    <div class="flex items-start justify-between gap-2.5 border-b border-border/70 px-4 py-3 sm:gap-3 sm:px-5 sm:py-4">
       <div class="min-w-0">
-        <h3 id="open-track-title" class="text-lg font-bold tracking-tight">{t('open_track')}</h3>
-        <p class="mt-0.5 truncate text-sm text-muted">{track.artist} — {track.name}</p>
+        <h3 id="open-track-title" class="text-base font-bold tracking-tight sm:text-lg">{t('open_track')}</h3>
+        <p class="mt-0.5 truncate text-xs text-muted sm:text-sm">{dialogTrack.artist} — {dialogTrack.name}</p>
       </div>
       <button
         type="button"
-        class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border bg-surface-container-highest text-muted transition hover:border-primary hover:text-primary"
+        class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-surface-container-highest text-muted transition hover:border-primary hover:text-primary sm:h-9 sm:w-9"
         aria-label={t('close')}
         onclick={closeDialog}
       >
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
           <path d="M6 6l12 12M18 6 6 18" />
         </svg>
       </button>
     </div>
 
-    <div class="flex flex-col gap-2.5 p-4">
+    <div class="flex flex-col gap-2 p-3 sm:gap-2.5 sm:p-4">
       {#if navidromeLink}
         <a
           href={navidromeLink}
           target="_blank"
           rel="noopener noreferrer"
           onclick={closeDialog}
-          class="flex items-center gap-3 rounded-xl border border-border bg-surface-container-high px-4 py-3 transition hover:border-primary hover:bg-primary-container/30"
+          class="flex items-center gap-2.5 rounded-xl border border-border bg-surface-container-high px-3 py-2.5 transition hover:border-primary hover:bg-primary-container/30 sm:gap-3 sm:px-4 sm:py-3"
         >
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" class="shrink-0 text-primary" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" class="shrink-0 text-primary sm:h-[22px] sm:w-[22px]" aria-hidden="true">
             <path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z" />
           </svg>
-          <span class="text-sm font-medium text-fg">{t('open_navidrome')}</span>
+          <span class="text-xs font-medium text-fg sm:text-sm">{t('open_navidrome')}</span>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="ml-auto shrink-0 text-muted" aria-hidden="true">
             <path d="M13 5h6v6M19 5l-8 8" />
             <path d="M19 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h4" />
           </svg>
         </a>
       {:else}
-        <div class="flex items-center gap-3 rounded-xl border border-border bg-surface-container-high px-4 py-3 text-sm text-muted">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" class="shrink-0 text-primary" aria-hidden="true">
+        <div class="flex items-center gap-2.5 rounded-xl border border-border bg-surface-container-high px-3 py-2.5 text-xs text-muted sm:gap-3 sm:px-4 sm:py-3 sm:text-sm">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" class="shrink-0 text-primary sm:h-[22px] sm:w-[22px]" aria-hidden="true">
             <path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z" />
           </svg>
           <span>{linkError ? t('link_error') : linkLoading ? t('link_loading') : t('open_navidrome')}</span>
         </div>
       {/if}
 
-      {#if track.id != null}
+      {#if dialogTrack.id != null}
         <a
-          href={`${KOITO_BASE}/track/${track.id}`}
+          href={`${KOITO_BASE}/track/${dialogTrack.id}`}
           target="_blank"
           rel="noopener noreferrer"
           onclick={closeDialog}
-          class="flex items-center gap-3 rounded-xl border border-border bg-surface-container-high px-4 py-3 transition hover:border-primary hover:bg-primary-container/30"
+          class="flex items-center gap-2.5 rounded-xl border border-border bg-surface-container-high px-3 py-2.5 transition hover:border-primary hover:bg-primary-container/30 sm:gap-3 sm:px-4 sm:py-3"
         >
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 text-tertiary" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 text-tertiary sm:h-[22px] sm:w-[22px]" aria-hidden="true">
             <path d="M3 3v18h18" />
             <path d="m7 14 4-4 3 3 5-6" />
           </svg>
-          <span class="text-sm font-medium text-fg">{t('open_koito')}</span>
+          <span class="text-xs font-medium text-fg sm:text-sm">{t('open_koito')}</span>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="ml-auto shrink-0 text-muted" aria-hidden="true">
             <path d="M13 5h6v6M19 5l-8 8" />
             <path d="M19 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h4" />

@@ -127,22 +127,31 @@
 
 html {
   scroll-behavior: smooth;
+  font-size: 14px;
+}
+
+@media (min-width: 640px) {
+  html {
+    font-size: 16px;
+  }
 }
 
 body {
   background-color: var(--bg);
   color: var(--fg);
   font-family: 'Google Sans', 'Product Sans', ui-sans-serif, system-ui, sans-serif;
-  font-size: 16px;
-  line-height: 1.6;
+  font-size: 1rem;
+  line-height: 1.5;
   transition: background-color 0.3s ease, color 0.3s ease;
   overflow-x: hidden;
   -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
 }
 
 @media (min-width: 640px) {
   body {
-    font-size: 18px;
+    font-size: 1.125rem;
+    line-height: 1.6;
   }
 }
 

@@ -34,12 +34,12 @@
 <Toast />
 
 <div class="min-h-screen" id="top">
-  <div class="fixed right-4 top-4 z-50 flex items-center gap-1 rounded-full border border-border bg-surface-container-highest/95 p-1 elev-2 backdrop-blur-xl sm:right-5 sm:top-5">
+  <div class="fixed right-2.5 top-2.5 z-50 flex items-center gap-0.5 rounded-full border border-border bg-surface-container-highest/95 p-0.5 elev-2 backdrop-blur-xl sm:right-5 sm:top-5 sm:gap-1 sm:p-1">
     <LangToggle />
     <ThemeToggle />
   </div>
 
-  <main class="mx-auto w-full max-w-4xl px-4 pt-6 pb-16 sm:px-5 sm:pb-24">
+  <main class="mx-auto w-full max-w-4xl px-3 pt-4 pb-12 sm:px-5 sm:pt-6 sm:pb-24">
     {@render children()}
   </main>
 </div>
