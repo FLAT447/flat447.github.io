@@ -2,6 +2,9 @@
   // @ts-nocheck
   import { onMount } from 'svelte';
   import { t, getLocale } from '$lib/i18n.svelte.js';
+  import Cover from '$lib/components/Cover.svelte';
+  import Md3LoadingIndicator from '$lib/components/Md3LoadingIndicator.svelte';
+  import { markKoitoReady } from '$lib/loading.svelte.js';
 
   const KOITO_BASE = 'https://navidrome-flat.tail3d2e88.ts.net:8443';
   // Library covers straight from our bot (falls back gracefully when it is offline).
@@ -60,7 +63,8 @@
     )
   );
   let historyLoadedKey = null;
-  let tint = $state(/** @type {{r:number,g:number,b:number} | null} */ (null));
+  /** @type {Record<string, {r:number,g:number,b:number} | null>} */
+  let tints = $state({});
   let dialogEl = $state(null);
   let dialogTrack = $state(null);
   let dialogOpen = $state(false);
@@ -113,18 +117,49 @@
     }
   }
 
-  $effect(() => {
-    const url = track?.art;
-    tint = null;
-    if (!url) return;
-    let cancelled = false;
-    extractTint(url).then((c) => {
-      if (!cancelled && track?.art === url) tint = c;
-    });
-    return () => {
-      cancelled = true;
-    };
-  });
+  /** @type {Map<string, {r:number,g:number,b:number} | null>} */
+  const tintCache = new Map();
+  /** @type {Map<string, Promise<{r:number,g:number,b:number} | null>>} */
+  const tintRequests = new Map();
+
+  function ensureTint(url) {
+    if (!url) return Promise.resolve(null);
+    if (tintCache.has(url)) return Promise.resolve(tintCache.get(url) ?? null);
+    if (tintRequests.has(url)) return tintRequests.get(url);
+    const req = extractTint(url)
+      .then((c) => {
+        tintCache.set(url, c);
+        tints[url] = c;
+        return c;
+      })
+      .catch(() => {
+        tintCache.set(url, null);
+        tints[url] = null;
+        return null;
+      })
+      .finally(() => tintRequests.delete(url));
+    tintRequests.set(url, req);
+    return req;
+  }
+
+  function gradientFor(url, peak = 0.3) {
+    const c = url ? tints[url] : null;
+    if (!c) return undefined;
+    const a = peak;
+    const b = +(peak * 0.33).toFixed(3);
+    const d = +(peak * 0.13).toFixed(3);
+    return `linear-gradient(135deg, rgba(${c.r}, ${c.g}, ${c.b}, ${a}), rgba(${c.r}, ${c.g}, ${c.b}, ${b}) 55%, rgba(${c.r}, ${c.g}, ${c.b}, ${d}))`;
+  }
+
+  function artUrls() {
+    const urls = [];
+    if (track?.art && !artBroken) urls.push(track.art);
+    for (const item of history) {
+      if (item.art) urls.push(item.art);
+    }
+    if (dialogTrack?.art) urls.push(dialogTrack.art);
+    return [...new Set(urls)];
+  }
 
   function norm(s) {
     return String(s || '')
@@ -302,6 +337,7 @@
       if (historyTrackKey(item) !== key) return item;
       if (item.artAlts?.length) {
         const [next, ...rest] = item.artAlts;
+        ensureTint(next);
         return { ...item, art: next, artAlts: rest };
       }
       return { ...item, art: null, artAlts: [] };
@@ -349,6 +385,7 @@
     if (track.artAlts?.length) {
       const [next, ...rest] = track.artAlts;
       track = { ...track, art: next, artAlts: rest };
+      ensureTint(next);
       saveArtState();
       return;
     }
@@ -359,6 +396,7 @@
       const art = await itunesCover(artist, name);
       if (art && track && trackKey(track.artist, track.name, track.release) === key) {
         track = { ...track, art, artAlts: [] };
+        ensureTint(art);
         saveArtState();
         return;
       }
@@ -415,6 +453,7 @@
 
   function showDialog(selectedTrack) {
     if (!selectedTrack) return;
+    if (selectedTrack.art) ensureTint(selectedTrack.art);
     dialogTrack = selectedTrack;
     dialogOpen = true;
     if (dialogEl && !dialogEl.open) dialogEl.showModal();
@@ -476,6 +515,7 @@
 
   onMount(() => {
     let busy = false;
+    let initialSettled = false;
     async function refresh() {
       if (busy) return;
       busy = true;
@@ -483,6 +523,12 @@
         await loadNowPlaying();
       } finally {
         busy = false;
+        if (!initialSettled) {
+          initialSettled = true;
+          markKoitoReady();
+        }
+        // Covers and gradients load asynchronously in the background.
+        for (const url of artUrls()) ensureTint(url);
       }
     }
 
@@ -507,14 +553,22 @@
 
 <div
   class="rounded-2xl border border-border bg-surface-container-high px-3.5 py-3 transition-colors duration-500 sm:px-5 sm:py-4"
-  style={tint
-    ? `background-image: linear-gradient(135deg, rgba(${tint.r}, ${tint.g}, ${tint.b}, 0.30), rgba(${tint.r}, ${tint.g}, ${tint.b}, 0.10) 55%, rgba(${tint.r}, ${tint.g}, ${tint.b}, 0.04))`
-    : undefined}
+  style={gradientFor(track?.art, 0.3) ? `background-image: ${gradientFor(track?.art, 0.3)}` : undefined}
 >
-  {#if status === 'loading'}
-    <p class="mb-2 text-xs tracking-wide text-muted sm:mb-3 sm:text-sm">
-      {t('now_playing_loading')}
-    </p>
+  {#if status === 'loading' && !track}
+    <div class="flex items-center gap-2.5 sm:gap-4" aria-busy="true" aria-label={t('now_playing_loading')}>
+      <span class="w-3 shrink-0 text-center text-[10px] font-medium tabular-nums text-muted sm:w-4 sm:text-xs">
+        1
+      </span>
+      <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-container-highest text-primary/80 sm:h-20 sm:w-20 sm:rounded-xl">
+        <Md3LoadingIndicator size={26} />
+      </div>
+      <div class="min-w-0 flex-1 space-y-2 sm:space-y-2.5">
+        <div class="shimmer h-3.5 w-2/3 rounded-full bg-surface-container-highest sm:h-4"></div>
+        <div class="shimmer h-3 w-1/3 rounded-full bg-surface-container-highest sm:h-3.5"></div>
+      </div>
+      <div class="shimmer ml-auto h-8 w-8 shrink-0 rounded-full border border-border bg-surface-container-highest sm:h-10 sm:w-10"></div>
+    </div>
   {/if}
 
   {#if track}
@@ -523,10 +577,10 @@
         1
       </span>
       {#if track.art && !artBroken}
-        <img
+        <Cover
           src={track.art}
           alt={track.release ? `${track.artist} - ${track.release}` : `${track.artist} - ${track.name}`}
-          class="h-12 w-12 shrink-0 rounded-lg border border-border object-cover bg-surface-container-highest sm:h-20 sm:w-20 sm:rounded-xl"
+          class="h-12 w-12 shrink-0 rounded-lg border border-border sm:h-20 sm:w-20 sm:rounded-xl"
           referrerpolicy="no-referrer"
           onerror={handleArtError}
         />
@@ -583,16 +637,17 @@
           type="button"
           onclick={() => openHistoryDialog(item)}
           class="group flex w-full min-w-0 items-center gap-2 rounded-xl border border-border bg-surface-container-high px-2.5 py-1.5 text-left transition hover:border-primary hover:bg-primary-container/25 sm:gap-2.5 sm:rounded-2xl sm:px-3 sm:py-2"
+          style={gradientFor(item.art, 0.22) ? `background-image: ${gradientFor(item.art, 0.22)}` : undefined}
         >
           <span class="w-3 shrink-0 text-center text-[10px] font-medium tabular-nums text-muted sm:w-4 sm:text-xs">
             {index + 2}
           </span>
           <div class="h-8 w-8 shrink-0 overflow-hidden rounded-md border border-border bg-surface-container-highest sm:h-11 sm:w-11 sm:rounded-lg">
             {#if item.art}
-              <img
+              <Cover
                 src={item.art}
                 alt={item.artist ? `${item.artist} - ${item.name}` : item.name}
-                class="h-full w-full object-cover"
+                class="h-full w-full"
                 referrerpolicy="no-referrer"
                 loading="lazy"
                 onerror={() => handleHistoryArtError(key)}
@@ -633,6 +688,7 @@
   }}
   aria-labelledby="open-track-title"
   class="fixed inset-0 m-auto max-h-[85vh] w-[min(28rem,calc(100vw-1.5rem))] overflow-y-auto rounded-2xl border border-border bg-surface-container-low p-0 text-fg elev-2 backdrop:bg-black/55 sm:w-[min(28rem,calc(100vw-2rem))]"
+  style={gradientFor(dialogTrack?.art, 0.24) ? `background-image: ${gradientFor(dialogTrack?.art, 0.24)}` : undefined}
 >
   {#if dialogTrack}
     <div class="flex items-start justify-between gap-2.5 border-b border-border/70 px-4 py-3 sm:gap-3 sm:px-5 sm:py-4">

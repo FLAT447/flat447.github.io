@@ -3,6 +3,7 @@
   import { onMount } from 'svelte';
   import Background from '$lib/components/Background.svelte';
   import Toast from '$lib/components/Toast.svelte';
+  import Preloader from '$lib/components/Preloader.svelte';
   import LangToggle from '$lib/components/LangToggle.svelte';
   import ThemeToggle from '$lib/components/ThemeToggle.svelte';
   import { getLocale } from '$lib/i18n.svelte.js';
@@ -28,6 +29,8 @@
     return () => window.removeEventListener('hashchange', scrollToHash);
   });
 </script>
+
+<Preloader />
 
 <Background />
 

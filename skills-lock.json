@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "android-material3-design-system": {
+      "commit": "c5bf6731b8441019418784484cca1578413e6ad3",
+      "computedHash": "059deb05d8e658f918c1801360ce1e00c35ce2caf2714cc53ed3bbf01d158cb6",
+      "skillPath": "skills/android-material3-design-system/SKILL.md",
+      "source": "krutikJain/android-agent-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
