@@ -307,9 +307,13 @@
     return item?.id != null ? `id:${item.id}` : `${item?.artist || ''}|||${item?.name || ''}`;
   }
 
+  // Koito uses an all-zero UUID for tracks/albums without a cover and serves
+  // a placeholder SVG (HTTP 200) there, so an <img> error never fires.
+  const KOITO_MISSING_IMAGE_ID = '00000000-0000-0000-0000-000000000000';
+
   function koitoImageUrl(image) {
     const path = image?.large || image?.medium || image?.small || image?.xs;
-    if (!path) return null;
+    if (!path || path.includes(KOITO_MISSING_IMAGE_ID)) return null;
     if (/^https?:\/\//i.test(path)) return path;
     return `${KOITO_BASE}${path.startsWith('/') ? '' : '/'}${path}`;
   }
