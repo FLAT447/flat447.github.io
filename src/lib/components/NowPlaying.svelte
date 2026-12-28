@@ -62,7 +62,6 @@
       []
     )
   );
-  let historyLoadedKey = null;
   /** @type {Record<string, {r:number,g:number,b:number} | null>} */
   let tints = $state({});
   let dialogEl = $state(null);
@@ -314,6 +313,9 @@
     return `${KOITO_BASE}${path.startsWith('/') ? '' : '/'}${path}`;
   }
 
+  /** @type {Map<string, {art: string | null, artAlts: string[]}>} */
+  const historyArtState = new Map();
+
   function buildHistoryTrack(item) {
     const raw = item?.track;
     if (!raw) return null;
@@ -321,31 +323,44 @@
     const listenedAt = item?.time ? Math.floor(Date.parse(item.time) / 1000) : null;
     const base = buildTrack(meta, listenedAt, raw.id ?? null);
     const imageUrl = koitoImageUrl(raw.image);
-    if (!imageUrl) return base;
-    const fallbackArts = [base.art, ...(base.artAlts || [])].filter(
-      (url) => url && url !== imageUrl
-    );
-    return {
-      ...base,
-      art: imageUrl,
-      artAlts: [...new Set(fallbackArts)]
-    };
+    let built = base;
+    if (imageUrl) {
+      const fallbackArts = [base.art, ...(base.artAlts || [])].filter(
+        (url) => url && url !== imageUrl
+      );
+      built = {
+        ...base,
+        art: imageUrl,
+        artAlts: [...new Set(fallbackArts)]
+      };
+    }
+    const saved = historyArtState.get(historyTrackKey(built));
+    if (saved) {
+      built = { ...built, art: saved.art, artAlts: saved.artAlts };
+    }
+    return built;
   }
 
   function handleHistoryArtError(key) {
     history = history.map((item) => {
       if (historyTrackKey(item) !== key) return item;
+      let next;
       if (item.artAlts?.length) {
-        const [next, ...rest] = item.artAlts;
-        ensureTint(next);
-        return { ...item, art: next, artAlts: rest };
+        const [art, ...rest] = item.artAlts;
+        ensureTint(art);
+        next = { ...item, art, artAlts: rest };
+      } else {
+        next = { ...item, art: null, artAlts: [] };
       }
-      return { ...item, art: null, artAlts: [] };
+      historyArtState.set(key, {
+        art: next.art ?? null,
+        artAlts: next.artAlts || []
+      });
+      return next;
     });
   }
 
-  async function loadHistory(exclude, key) {
-    if (historyLoadedKey === key) return;
+  async function loadHistory(exclude) {
     try {
       const res = await fetch(
         `${KOITO_BASE}/apis/web/v1/listens?limit=50&period=all_time`,
@@ -373,7 +388,6 @@
         if (next.length >= 6) break;
       }
       history = next;
-      historyLoadedKey = key;
     } catch (_) {
       // keep previous history if loading fails
     }
@@ -420,7 +434,7 @@
           artState.get(trackKey(next.artist, next.name, next.release))?.artBroken ?? false;
         track = next;
         status = 'playing';
-        await loadHistory(next, `${status}:${historyTrackKey(next)}`);
+        await loadHistory(next);
         return;
       }
 
@@ -439,11 +453,10 @@
           artState.get(trackKey(next.artist, next.name, next.release))?.artBroken ?? false;
         track = next;
         status = 'last';
-        await loadHistory(next, `${status}:${historyTrackKey(next)}`);
+        await loadHistory(next);
       } else {
         track = null;
         history = [];
-        historyLoadedKey = null;
         status = 'none';
       }
     } catch (e) {
