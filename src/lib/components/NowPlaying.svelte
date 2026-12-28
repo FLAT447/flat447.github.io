@@ -721,6 +721,31 @@
         </button>
       {/each}
     </div>
+
+    <div class="my-2 h-px bg-border/60 sm:my-3" aria-hidden="true"></div>
+
+    <a
+      href={KOITO_BASE}
+      target="_blank"
+      rel="noopener noreferrer"
+      class="group flex w-full items-center justify-center gap-2 rounded-xl border border-border bg-surface-container-high px-3 py-2 text-xs font-medium text-fg transition hover:border-primary hover:bg-primary-container/25 sm:rounded-2xl sm:px-4 sm:py-2.5 sm:text-sm"
+    >
+      <span class="relative inline-block h-4 w-4 shrink-0 sm:h-[18px] sm:w-[18px]" aria-hidden="true">
+        <span
+          class="absolute inset-0 bg-primary"
+          style="-webkit-mask: url('/koito-logo.png') center / contain no-repeat; mask: url('/koito-logo.png') center / contain no-repeat;"
+        ></span>
+        <span
+          class="absolute inset-0 bg-black/35"
+          style="-webkit-mask: url('/koito-logo-shade.png') center / contain no-repeat; mask: url('/koito-logo-shade.png') center / contain no-repeat;"
+        ></span>
+      </span>
+      <span>{t('koito_stats')}</span>
+      <svg class="h-3.5 w-3.5 shrink-0 text-muted transition group-hover:text-primary sm:h-4 sm:w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M13 5h6v6M19 5l-8 8" />
+        <path d="M19 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h4" />
+      </svg>
+    </a>
   </div>
 {/if}
 

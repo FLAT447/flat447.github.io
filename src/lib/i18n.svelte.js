@@ -38,6 +38,7 @@ const translations = {
     close: 'Закрыть',
     open_navidrome: 'В Navidrome',
     open_koito: 'В Koito',
+    koito_stats: 'Посмотреть статистику',
     link_loading: 'Получаю ссылку...',
     link_error: 'Трек не найден в библиотеке',
   },
@@ -79,6 +80,7 @@ const translations = {
     close: 'Close',
     open_navidrome: 'In Navidrome',
     open_koito: 'In Koito',
+    koito_stats: 'View statistics',
     link_loading: 'Getting link...',
     link_error: 'Track not found in the library',
   }
