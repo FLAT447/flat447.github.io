@@ -1,6 +1,7 @@
 <script>
   import { onMount } from 'svelte';
   import { fastfetch } from '$lib/data.js';
+  import MarqueeText from '$lib/components/MarqueeText.svelte';
 
   const command = './show_profile.sh';
   let typed = $state('');
@@ -26,7 +27,7 @@
     <span class="h-2.5 w-2.5 rounded-full bg-red sm:h-3 sm:w-3"></span>
     <span class="h-2.5 w-2.5 rounded-full bg-yellow sm:h-3 sm:w-3"></span>
     <span class="h-2.5 w-2.5 rounded-full bg-green sm:h-3 sm:w-3"></span>
-    <span class="ml-1.5 truncate text-[11px] text-muted sm:ml-2 sm:text-xs">bash — ./show_profile.sh</span>
+    <MarqueeText class="ml-1.5 text-[11px] text-muted sm:ml-2 sm:text-xs" text="bash — ./show_profile.sh" />
   </div>
 
   <div class="overflow-x-auto p-3 text-[11px] leading-relaxed font-mono sm:p-5 sm:text-sm">

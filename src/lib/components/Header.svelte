@@ -1,5 +1,6 @@
 <script>
   import LangToggle from '$lib/components/LangToggle.svelte';
+  import MarqueeText from '$lib/components/MarqueeText.svelte';
   import ThemeToggle from '$lib/components/ThemeToggle.svelte';
   import { t } from '$lib/i18n.svelte.js';
 
@@ -16,6 +17,7 @@
     open = false;
   }
 
+  /** @param {KeyboardEvent} e */
   function onKeydown(e) {
     if (e.key === 'Escape') close();
   }
@@ -60,7 +62,7 @@
         onclick={close}
       >
         <span class="h-2.5 w-2.5 rounded-full bg-primary shadow-[0_0_12px_var(--primary)]"></span>
-        <span class="truncate">FLAT447</span>
+        <MarqueeText text="FLAT447" />
       </a>
     </div>
 

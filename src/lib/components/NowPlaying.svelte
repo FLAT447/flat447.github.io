@@ -3,6 +3,7 @@
   import { onMount } from 'svelte';
   import { t, getLocale } from '$lib/i18n.svelte.js';
   import Cover from '$lib/components/Cover.svelte';
+  import MarqueeText from '$lib/components/MarqueeText.svelte';
   import Md3LoadingIndicator from '$lib/components/Md3LoadingIndicator.svelte';
   import { markKoitoReady } from '$lib/loading.svelte.js';
 
@@ -606,16 +607,36 @@
       {/if}
 
       <div class="min-w-0 flex-1">
-        <p class="truncate text-xs font-medium text-fg sm:text-base">{track.artist} — {track.name}</p>
+        <MarqueeText
+          tag="p"
+          class="text-xs font-medium text-fg sm:text-base"
+          text={`${track.artist} — ${track.name}`}
+        />
         {#if track.release}
-          <p class="mt-0.5 truncate text-[11px] text-muted sm:mt-1 sm:text-sm">{track.release}</p>
+          <MarqueeText
+            tag="p"
+            class="mt-0.5 text-[11px] text-muted sm:mt-1 sm:text-sm"
+            text={track.release}
+          />
         {/if}
         {#if status === 'playing'}
-          <p class="mt-0.5 truncate text-[11px] text-muted sm:mt-1 sm:text-sm">{t('now_playing')}</p>
+          <MarqueeText
+            tag="p"
+            class="mt-0.5 text-[11px] text-muted sm:mt-1 sm:text-sm"
+            text={t('now_playing')}
+          />
         {:else if status === 'error'}
-          <p class="mt-0.5 truncate text-[11px] text-muted sm:mt-1 sm:text-sm">{t('now_playing_error')}</p>
+          <MarqueeText
+            tag="p"
+            class="mt-0.5 text-[11px] text-muted sm:mt-1 sm:text-sm"
+            text={t('now_playing_error')}
+          />
         {:else if track.listenedAt}
-          <p class="mt-0.5 truncate text-[11px] text-muted sm:mt-1 sm:text-sm">{formatPlayedAt(track.listenedAt)}</p>
+          <MarqueeText
+            tag="p"
+            class="mt-0.5 text-[11px] text-muted sm:mt-1 sm:text-sm"
+            text={formatPlayedAt(track.listenedAt)}
+          />
         {/if}
       </div>
 
@@ -674,11 +695,17 @@
             {/if}
           </div>
           <div class="min-w-0 flex-1">
-            <p class="truncate text-[11px] font-medium text-fg sm:text-sm">{item.artist} — {item.name}</p>
+            <MarqueeText
+              tag="p"
+              class="text-[11px] font-medium text-fg sm:text-sm"
+              text={`${item.artist} — ${item.name}`}
+            />
             {#if item.listenedAt}
-              <p class="mt-0.5 truncate text-[10px] text-muted sm:text-xs">
-                {formatPlayedAt(item.listenedAt)}
-              </p>
+              <MarqueeText
+                tag="p"
+                class="mt-0.5 text-[10px] text-muted sm:text-xs"
+                text={formatPlayedAt(item.listenedAt)}
+              />
             {/if}
           </div>
           <span class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-border bg-surface-container-highest text-muted transition group-hover:border-primary group-hover:text-primary sm:h-7 sm:w-7">
@@ -707,7 +734,11 @@
     <div class="flex items-start justify-between gap-2.5 border-b border-border/70 px-4 py-3 sm:gap-3 sm:px-5 sm:py-4">
       <div class="min-w-0">
         <h3 id="open-track-title" class="text-base font-bold tracking-tight sm:text-lg">{t('open_track')}</h3>
-        <p class="mt-0.5 truncate text-xs text-muted sm:text-sm">{dialogTrack.artist} — {dialogTrack.name}</p>
+        <MarqueeText
+          tag="p"
+          class="mt-0.5 text-xs text-muted sm:text-sm"
+          text={`${dialogTrack.artist} — ${dialogTrack.name}`}
+        />
       </div>
       <button
         type="button"
