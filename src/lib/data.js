@@ -37,8 +37,8 @@ export const socials = [
 
 export const crypto = [
   { label: 'GRAM', address: 'UQDqE26tfZV4qes9G7pCRZ8xSHJDw_fxqxj3yd9rTA4HEnCj' },
-  { label: 'USDT (TRC20)', address: 'TJGGZSd8pzwGaCNFt2UdDyKXN7EyYLMz6x' },
-  { label: 'ETH', address: '0x91FB5B028ac58f47903d9398A513934a2289565B' },
+  { label: 'USDT (TRC20)', address: 'TKbq5cyvKHY4WhcBsPWHbE7FFZBco4nrKg' },
+  { label: 'ETH', address: '0x894Ab41eaB34083D00ed598DfF08409457e1B8Ba' },
   { label: 'BTC', address: 'bc1qmljmyh720tkgy23ensuuydkfgquwpqw2vaw48m' }
 ];
 
