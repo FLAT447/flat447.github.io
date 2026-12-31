@@ -53,6 +53,7 @@ export const fastfetch = {
   info: [
     { key: 'Nickname', value: 'FLAT447' },
     { key: 'Name', value: 'Alexey' },
-    { key: 'Age', value: '14' }
+    { key: 'Age', value: '14' },
+    { key: 'UTC', value: '+5' }
   ]
 };
